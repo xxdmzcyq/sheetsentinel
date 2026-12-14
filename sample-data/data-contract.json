@@ -1,0 +1,15 @@
+{
+  "name": "Online orders export v1",
+  "primaryKey": ["order_id"],
+  "columns": {
+    "order_id":       { "required": true, "type": "string", "unique": true, "pattern": "^SO-\\d{5}$" },
+    "order_date":     { "required": true, "type": "date" },
+    "customer_email": { "required": true, "type": "email" },
+    "city":           { "required": true, "allowed": ["Guangzhou", "Shenzhen", "Foshan", "Dongguan"] },
+    "sku":            { "required": true },
+    "quantity":       { "required": true, "type": "integer", "min": 1, "max": 50 },
+    "unit_price":     { "required": true, "type": "number", "min": 0, "max": 5000 },
+    "status":         { "required": true, "allowed": ["paid", "shipped", "refunded"] },
+    "channel":        { "required": true, "allowed": ["douyin", "tmall", "offline"] }
+  }
+}
