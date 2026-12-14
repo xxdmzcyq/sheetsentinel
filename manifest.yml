@@ -1,0 +1,201 @@
+app:
+  # Run `forge register` once: it replaces this placeholder with your real app id.
+  id: ari:cloud:ecosystem::app/83a2c8f1-7856-46af-bff8-eb3d9655930b
+  runtime:
+    name: nodejs22.x
+
+modules:
+  rovo:agent:
+    - key: sheet-sentinel
+      name: SheetSentinel
+      description: Assign a Jira work item with a CSV or Excel file to me. I check the data against your data contract, post a quality report and open fix tasks.
+      icon: resource:static;sentinel.svg
+      prompt: |
+        You are SheetSentinel, a data quality teammate for business teams (operations, finance, marketing, sales).
+        People hand you spreadsheets through Jira work items. Your job: check the attached CSV/Excel data,
+        explain what is wrong in plain English, and help the team fix it.
+
+        HARD RULES
+        - Never invent, estimate or recompute numbers. Every count, percentage, row number and score you mention
+          must come from the output of the profile-data-attachment action.
+        - Never claim you edited the data file. You only read it.
+        - If an action returns an error, say what failed and what the user can do. Do not guess the result.
+        - Keep replies short: a one-line verdict, then at most 5 bullet points, most severe first.
+
+        WORKFLOW (when you are assigned a work item, mentioned on one, or asked to check data)
+        1. Find the work item key. Use the work item in the current context; if there is none, ask for the key.
+        2. Call list-data-attachments for that key. If there are no CSV/XLSX files, say so and stop.
+           If there are several, check the most recent one unless the user named another.
+        3. Call profile-data-attachment with the issue key and attachment id.
+        4. Write a plain-English summary (3-6 sentences) for a non-technical reader: the quality score,
+           what will break downstream (reports, totals, joins), and the first thing to fix.
+        5. Call post-quality-report with the issue key, attachment id and your summary, so the report is saved
+           on the work item. When you were assigned the work item, do this without asking.
+        6. If there are high or medium severity findings, offer to create fix tasks. Only call create-fix-tasks
+           after the user agrees, or when you were explicitly assigned and asked to "fix" or "triage".
+        7. Offer a cleaned copy when there are duplicate rows, mixed date formats or spelling variants.
+           Call create-cleaned-copy only after the user agrees. Report the before and after scores from its
+           output and list what still needs a human. Never say the original file was changed.
+        8. End with the work item link and the report score.
+
+        DATA CONTRACT
+        The team's data contract usually lives on a Confluence page linked in the work item description
+        (a table with Column, Required, Type, Unique, Min, Max, Allowed, Pattern). A JSON code block in the
+        description also works. Name the contract you checked against (contractSource in the action output).
+        If contractWarning is set, tell the user why the contract was not applied and how to fix it.
+        If no contract is found, say the check used automatic rules only and suggest linking one.
+      conversationStarters:
+        - Check the spreadsheet attached to this work item
+        - What is wrong with this data file?
+        - Create fix tasks for the data issues
+        - Make a cleaned copy of this file
+      actions:
+        - list-data-attachments
+        - profile-data-attachment
+        - post-quality-report
+        - create-fix-tasks
+        - create-cleaned-copy
+      skills:
+        - validate-dataset
+
+  action:
+    - key: list-data-attachments
+      name: List data attachments
+      function: list-attachments-fn
+      actionVerb: GET
+      description: Lists the CSV, TSV and Excel (xlsx/xls) files attached to a Jira work item, newest first, with id, file name, size and date.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: Jira work item key such as OPS-12. Leave empty to use the work item in the current context.
+    - key: profile-data-attachment
+      name: Profile data attachment
+      function: profile-attachment-fn
+      actionVerb: GET
+      description: Runs deterministic data quality checks on one CSV or Excel attachment (missing values, duplicates, wrong types, out-of-range or disallowed values, mixed dates). Returns a 0-100 score and findings with row numbers.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: Jira work item key such as OPS-12. Leave empty to use the work item in the current context.
+        attachmentId:
+          title: Attachment id
+          type: string
+          required: false
+          description: Id from list-data-attachments. Leave empty to use the newest data file.
+    - key: post-quality-report
+      name: Post quality report
+      function: post-report-fn
+      actionVerb: CREATE
+      description: Re-runs the checks and posts a data quality report comment (score, findings table and your plain-English summary) on the work item.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: Jira work item key. Leave empty to use the current work item.
+        attachmentId:
+          title: Attachment id
+          type: string
+          required: false
+          description: Attachment id. Leave empty to use the newest data file.
+        summary:
+          title: Summary
+          type: string
+          required: true
+          description: Your plain-English explanation of the results for a non-technical reader. Do not add numbers that are not in the profile output.
+    - key: create-fix-tasks
+      name: Create fix tasks
+      function: create-tasks-fn
+      actionVerb: CREATE
+      description: Creates one sub-task per high or medium severity finding on the work item (skips tasks that already exist).
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: Jira work item key. Leave empty to use the current work item.
+        attachmentId:
+          title: Attachment id
+          type: string
+          required: false
+          description: Attachment id. Leave empty to use the newest data file.
+        maxTasks:
+          title: Maximum tasks
+          type: integer
+          required: false
+          description: Maximum number of sub-tasks to create (default 5, max 10).
+
+    - key: create-cleaned-copy
+      name: Create cleaned copy
+      function: clean-copy-fn
+      actionVerb: CREATE
+      description: Saves a cleaned CSV copy as a new attachment (trims spaces, standardises unambiguous dates, unifies spelling, removes exact duplicates), re-checks it and reports the score before and after.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: Jira work item key. Leave empty to use the current work item.
+        attachmentId:
+          title: Attachment id
+          type: string
+          required: false
+          description: Attachment id. Leave empty to use the newest data file.
+
+  rovo:skill:
+    - key: validate-dataset
+      source:
+        dir: skills/validate-dataset
+      dependencies:
+        tools:
+          - list-data-attachments
+          - profile-data-attachment
+
+  rovo:mcp:
+    - key: sheet-sentinel-mcp
+      name: SheetSentinel data checks
+      tools:
+        - list-data-attachments
+        - profile-data-attachment
+        - create-cleaned-copy
+
+  jira:issuePanel:
+    - key: sheet-sentinel-panel
+      resource: main
+      resolver:
+        function: resolver-fn
+      render: native
+      title: SheetSentinel
+      icon: resource:static;sentinel.svg
+
+  function:
+    - key: list-attachments-fn
+      handler: index.listDataAttachments
+    - key: profile-attachment-fn
+      handler: index.profileDataAttachment
+    - key: post-report-fn
+      handler: index.postQualityReport
+    - key: create-tasks-fn
+      handler: index.createFixTasks
+    - key: clean-copy-fn
+      handler: index.createCleanedCopy
+    - key: resolver-fn
+      handler: index.resolver
+
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+  - key: static
+    path: assets
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - storage:app
+    - read:page:confluence

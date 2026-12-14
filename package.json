@@ -1,0 +1,22 @@
+{
+  "name": "sheetsentinel",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SheetSentinel: an assignable Rovo agent that checks CSV/Excel attachments on Jira work items.",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "lint": "forge lint"
+  },
+  "dependencies": {
+    "@forge/api": "^8.6.0",
+    "@forge/bridge": "^7.5.0",
+    "@forge/kvs": "^2.1.4",
+    "@forge/react": "^12.6.1",
+    "@forge/resolver": "^2.0.2",
+    "form-data": "^4.0.7",
+    "papaparse": "^5.4.1",
+    "react": "^18.3.1",
+    "xlsx": "^0.18.5"
+  }
+}
